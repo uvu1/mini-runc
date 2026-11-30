@@ -1,4 +1,4 @@
-use nlink::netlink::nftables::{self, BaseChain, Chain, Family, NatHook, Priority, Rule};
+use nlink::netlink::nftables::{BaseChain, Chain, Family, NatHook, Priority, Rule};
 use nlink::netlink::{Connection, Nftables};
 use std::{error::Error, net::Ipv4Addr};
 
