@@ -4,7 +4,7 @@ use nix::{
     unistd::Pid,
 };
 use rtnetlink::{LinkUnspec, LinkVeth, RouteMessageBuilder, new_connection};
-use std::{error::Error, net::Ipv4Addr};
+use std::{error::Error, fs, net::Ipv4Addr};
 use tokio::io;
 
 pub fn isolate() -> Result<(), Box<dyn Error>> {
@@ -158,6 +158,17 @@ pub fn setup_container() -> Result<(), Box<dyn Error>> {
 
         Ok(())
     })
+}
+
+pub fn setup_dns() -> Result<(), Box<dyn Error>> {
+    fs::create_dir_all("/etc")?;
+
+    fs::write(
+        "/etc/resolv.conf",
+        "nameserver 1.1.1.1\nnameserver 1.0.0.1\n",
+    )?;
+
+    Ok(())
 }
 
 pub fn enable_ipv4_forwarding() -> Result<(), Box<dyn Error>> {

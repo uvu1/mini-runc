@@ -11,7 +11,7 @@ use std::os::unix::net::UnixStream;
 
 use crate::init::run_init;
 use crate::nat;
-use crate::network;
+use crate::network::{self, setup_dns};
 use crate::rootfs::{setup_dev, setup_tmp};
 
 pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
@@ -144,6 +144,7 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
 
             setup_dev()?;
             setup_tmp()?;
+            setup_dns()?;
 
             let exit_code = run_init(command)?;
             std::process::exit(exit_code);
