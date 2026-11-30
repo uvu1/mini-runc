@@ -10,6 +10,7 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 
 use crate::init::run_init;
+use crate::nat;
 use crate::network;
 use crate::rootfs::{setup_dev, setup_tmp};
 
@@ -42,6 +43,9 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
             drop(child_sock);
             println!("[parent] Child PID: {child}");
 
+            let nat_table = format!("mini_runc_{}", child.as_raw());
+            let mut nat_installed = false;
+
             let setup_result = || -> Result<(), Box<dyn Error>> {
                 let mut ready = [0u8; 1];
                 parent_sock.read_exact(&mut ready)?;
@@ -52,6 +56,11 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
 
                 network::setup_host(child)?;
 
+                network::enable_ipv4_forwarding()?;
+
+                nat::setup(&nat_table, "eth0")?;
+                nat_installed = true;
+
                 parent_sock.write_all(b"G")?;
 
                 Ok(())
@@ -59,6 +68,10 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
 
             if let Err(err) = setup_result {
                 drop(parent_sock);
+                if nat_installed {
+                    let _ = nat::cleanup(&nat_table);
+                }
+
                 let _ = network::cleanup_host();
                 let _ = waitpid(child, None);
                 return Err(err);
@@ -67,6 +80,12 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
             drop(parent_sock);
 
             let status = waitpid(child, None);
+
+            let nat_result = nat::cleanup(&nat_table);
+            let network_result = network::cleanup_host();
+            nat_result?;
+            network_result?;
+
             network::cleanup_host()?;
 
             match status? {
@@ -114,6 +133,7 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
             umount2("/.old_root", MntFlags::MNT_DETACH)?;
             fs::remove_dir("/.old_root")?;
 
+            fs::create_dir_all("/proc")?;
             mount(
                 Some("proc"),
                 "/proc",

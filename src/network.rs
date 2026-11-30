@@ -159,3 +159,13 @@ pub fn setup_container() -> Result<(), Box<dyn Error>> {
         Ok(())
     })
 }
+
+pub fn enable_ipv4_forwarding() -> Result<(), Box<dyn Error>> {
+    let path = "/proc/sys/net/ipv4/ip_forward";
+
+    if std::fs::read_to_string(path)?.trim() != "1" {
+        std::fs::write(path, b"1\n")?;
+    }
+
+    Ok(())
+}

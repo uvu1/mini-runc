@@ -2,6 +2,7 @@ mod container;
 mod init;
 mod network;
 mod rootfs;
+mod nat;
 
 use std::env;
 use std::error::Error;
