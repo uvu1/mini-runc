@@ -9,6 +9,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 
+use crate::cgroup;
 use crate::init::run_init;
 use crate::nat;
 use crate::network::{self, setup_dns};
@@ -45,6 +46,7 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
 
             let nat_table = format!("mini_runc_{}", child.as_raw());
             let mut nat_installed = false;
+            let mut workload_cgroup = None;
 
             let setup_result = || -> Result<(), Box<dyn Error>> {
                 let mut ready = [0u8; 1];
@@ -61,6 +63,10 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
                 nat::setup(&nat_table, "eth0")?;
                 nat_installed = true;
 
+                let path = cgroup::setup(child)?;
+                println!("[parent] cgroup: {}", path.display());
+                workload_cgroup = Some(path);
+
                 parent_sock.write_all(b"G")?;
 
                 Ok(())
@@ -74,6 +80,9 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
 
                 let _ = network::cleanup_host();
                 let _ = waitpid(child, None);
+                if let Some(path) = &workload_cgroup {
+                    cgroup::cleanup(path)?;
+                }
                 return Err(err);
             }
 
@@ -87,6 +96,9 @@ pub fn create_container(command: &[CString]) -> Result<(), Box<dyn Error>> {
             network_result?;
 
             network::cleanup_host()?;
+            if let Some(path) = &workload_cgroup {
+                cgroup::cleanup(path)?;
+            }
 
             match status? {
                 WaitStatus::Exited(_, code) => std::process::exit(code),
